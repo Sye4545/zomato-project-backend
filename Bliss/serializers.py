@@ -1,37 +1,33 @@
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from django.contrib.auth.hashers import make_password
-from .models import MenuItem, Order, OrderItem
+from django.contrib.auth import authenticate
 
-# ✅ Signup serializer
-class SignupSerializer(serializers.ModelSerializer):
-    phone = serializers.CharField(write_only=True)
+class UserSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ['id', 'username', 'email']
+
+class RegisterSerializer(serializers.ModelSerializer):
+    password = serializers.CharField(write_only=True)
 
     class Meta:
         model = User
-        fields = ["first_name", "last_name", "email", "password", "phone"]
+        fields = ['username', 'email', 'password']
 
-    def validate_password(self, value):
-        return make_password(value)
+    def create(self, validated_data):
+        user = User.objects.create_user(
+            username=validated_data['username'],
+            email=validated_data.get('email'),
+            password=validated_data['password']
+        )
+        return user
 
-
-# ✅ Login serializer
 class LoginSerializer(serializers.Serializer):
-    email_or_phone = serializers.CharField()
-    password = serializers.CharField()
+    username = serializers.CharField()
+    password = serializers.CharField(write_only=True)
 
-
-# ✅ Order item serializer
-class OrderItemSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = OrderItem
-        fields = ['item', 'quantity']
-
-
-# ✅ Order serializer
-class OrderSerializer(serializers.ModelSerializer):
-    items = OrderItemSerializer(many=True, read_only=True)
-
-    class Meta:
-        model = Order
-        fields = ['id', 'user', 'restaurant', 'total_price', 'address', 'items']
+    def validate(self, data):
+        user = authenticate(**data)
+        if user and user.is_active:
+            return user
+        raise serializers.ValidationError("Invalid credentials")
